@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Winter Battle Overlay</title>
+<style>
+:root{--a:#4FD1FF;--b:#0A1628;--c:#17406e}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:transparent;font-family:Bahnschrift,'Arial Narrow',Arial,sans-serif;color:#fff}
+#board{position:absolute;right:20px;top:90px;width:400px;background:rgba(10,22,40,.9);border-top:6px solid var(--a)}
+h1{margin:0;padding:8px 12px;font-size:28px;font-style:italic}
+.r{display:grid;grid-template-columns:36px 1fr 62px 46px 56px;align-items:center;height:38px;font-size:20px;border-top:1px solid #1d3354;padding:0 8px}
+.h{color:var(--a);font-size:16px;height:28px}
+.r span:nth-child(n+4){text-align:right}
+.name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:6px}
+.al i{display:inline-block;width:9px;height:20px;margin-right:3px;background:#2a4266}
+.al i.on{background:var(--a)}
+.out{opacity:.45}
+#elim{position:absolute;left:560px;top:150px;width:800px;text-align:center;background:var(--b);border:4px solid #FF4D5A;padding:16px;display:none}
+#elim small{display:block;color:#FF4D5A;font-size:30px}
+#elim b{display:block;font-size:60px}
+#elim em{font-size:28px;font-style:normal}
+iframe{position:absolute;left:20px;top:20px;width:760px;height:1040px;border:2px solid var(--a);display:none}
+#board{border-radius:14px 0 14px 0;overflow:hidden;background:linear-gradient(160deg,var(--b),var(--c))}
+h1{background:linear-gradient(90deg,var(--a),#fff);color:var(--b)}
+#elim,.full{box-shadow:0 0 50px var(--a)}
+#elim{animation:in .4s}
+@keyframes in{from{transform:translateY(-60px);opacity:0}}
+.full{position:absolute;left:260px;top:220px;width:1400px;padding:40px 0;text-align:center;background:linear-gradient(160deg,var(--b),var(--c));border-top:8px solid var(--a);border-bottom:8px solid var(--a);display:none;animation:in .5s}
+.full small{display:block;font-size:54px;color:var(--a);font-weight:bold;font-style:italic}
+.full b{display:block;font-size:110px;margin:10px}
+.full p{font-size:36px;margin:8px}
+html,body{width:100%;height:100%}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden}
+#board{transform:scale(.65);transform-origin:top right;right:16px;top:60px}
+#elim{left:660px;top:40px;width:600px;padding:8px}
+#elim small{font-size:20px}#elim b{font-size:36px}#elim em{font-size:20px}
+.full{left:460px;top:330px;width:1000px;padding:24px 0}
+.full small{font-size:34px}.full b{font-size:64px}.full p{font-size:24px;padding:0 20px}
+#board{transition:transform .7s ease,opacity .7s ease}
+#board.off{transform:translateX(520px) scale(.65);opacity:0}
+#elim{left:710px;top:60px;width:500px}
+.full{left:510px;top:330px;width:900px}
+.full b{font-size:56px}.full small{font-size:30px}
+</style></head><body><div id="stage">
+<div id="board"><h1>WINTER BATTLE S1</h1><div class="r h"><span>#</span><span>Team</span><span>Alive</span><span>Kill</span><span>Pts</span></div><div id="rows"></div></div>
+<div id="elim"><small>TEAM ELIMINATED</small><b></b><em></em></div>
+<div id="wwcd" class="full"><small>WINNER WINNER CHICKEN DINNER</small><b></b><p></p></div>
+<div id="mvp" class="full"><small>MATCH MVP</small><b></b><p></p></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<div id="net" style="position:absolute;left:10px;bottom:10px;font-size:30px;color:#FF4D5A">Connecting...</div>
+<script>
+const KEY='wb_state2',$=s=>document.querySelector(s);
+const THEMES={ice:['#4FD1FF','#0A1628','#17406e'],fire:['#FF8A1F','#1f0c06','#6e2410'],gold:['#FFD24A','#15120a','#5a4510'],purple:['#C07CFF','#140a28','#3d176e'],green:['#4DFF9A','#06190f','#10563a']};
+let lastElim=0,timer;
+const PP=[10,6,5,4,3,2,1,1];
+function live(t){return t.total+t.kills+(t.place?PP[t.place-1]||0:0)}
+function draw(s){
+ if(!s||!s.teams)return;
+ const list=[...s.teams].sort((a,b)=>live(b)-live(a)||b.kills-a.kills);
+ const box=$('#rows');box.textContent='';
+ list.forEach((t,i)=>{
+  const r=document.createElement('div');r.className='r'+(t.alive?'':' out');
+  [i+1,t.name,'',t.kills,live(t)].forEach((v,c)=>{const e=document.createElement('span');e.textContent=v;if(c==1)e.className='name';
+   if(c==2){e.className='al';for(let n=0;n<4;n++){const d=document.createElement('i');if(n<t.alive)d.className='on';e.appendChild(d)}}r.appendChild(e)});
+  box.appendChild(r)});
+ screens(s);
+ $('h1').textContent=s.title||'WINTER BATTLE S1';
+ (THEMES[s.theme]||THEMES.ice).forEach((v,i)=>document.documentElement.style.setProperty(['--a','--b','--c'][i],v));
+ $('#board').classList.toggle('off',!!(s.hide||s.screen));
+ const e=s.screen?null:s.elim;
+ if(s.screen||!s.elim)$('#elim').style.display='none';
+ if(e&&e.id>lastElim){lastElim=e.id;if(Date.now()-e.id<6000){
+  $('#elim b').textContent=e.name;$('#elim em').textContent='#'+e.place+' | '+e.kills+' kills';
+  $('#elim').style.display='block';clearTimeout(timer);timer=setTimeout(()=>$('#elim').style.display='none',5000)}}
+}
+function screens(s){
+ for(const id of ['wwcd','mvp'])$('#'+id).style.display=s.screen==id?'block':'none';
+ const w=s.teams.find(t=>t.place==1);
+ if(w){$('#wwcd b').textContent=w.name;$('#wwcd p').textContent=w.players.map(p=>p.name+' ('+p.kills+')').join('   ')+'  |  '+w.kills+' kills'}
+ let best=null;s.teams.forEach(t=>t.players.forEach(p=>{if(!best||p.kills>best.p.kills||(p.kills==best.p.kills&&t.place==1))best={p,t}}));
+ if(best){$('#mvp b').textContent=best.p.name;$('#mvp p').textContent=best.t.name+'  |  '+best.p.kills+' kills'}
+}
+function load(){try{draw(JSON.parse(localStorage.getItem(KEY)))}catch(e){}}
+try{new BroadcastChannel(KEY).onmessage=m=>draw(m.data)}catch(e){}
+addEventListener('message',m=>{if(m.data&&m.data.teams)draw(m.data)});
+addEventListener('storage',load);
+addEventListener('wb',e=>{try{localStorage.setItem(KEY,JSON.stringify(e.detail))}catch(x){}draw(e.detail)});
+function fit(){const k=Math.min(innerWidth/1920,innerHeight/1080);$('#stage').style.transform='translate('+(innerWidth-1920*k)/2+'px,'+(innerHeight-1080*k)/2+'px) scale('+k+')'}
+addEventListener('resize',fit);fit();
+load();
+if(window.mqtt){const c=mqtt.connect('wss://broker.emqx.io:8084/mqtt');
+ c.on('connect',()=>{$('#net').textContent='';c.subscribe('wb-7ad82d1ac9e617dc')});
+ c.on('close',()=>$('#net').textContent='Internet se connect ho raha hai...');
+ c.on('message',(t,m)=>{try{const s=JSON.parse(m);localStorage.setItem(KEY,m.toString());draw(s)}catch(e){}})}
+else $('#net').textContent='Internet on karke page reload karo';
+</script></body></html>
